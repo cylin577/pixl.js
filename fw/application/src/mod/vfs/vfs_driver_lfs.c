@@ -75,6 +75,8 @@ lfs_t lfs;
 struct lfs_config lfs_config;
 bool mounted;
 
+bool vfs_lfs_mounted(void);
+
 uint8_t lfs_read_buf[LFS_CACHE_SIZE];
 uint8_t lfs_prog_buf[LFS_CACHE_SIZE];
 uint8_t lfs_lookahead_buf[16]; // 128/8=16
@@ -120,8 +122,26 @@ int32_t vfs_lfs_mount(void) {
     // this should only happen on the first boot
     if (err) {
         // first boot after the SPIFFS -> LFS switch: carry the legacy files over
-        // before the format below wipes them
-        if (vfs_migrate_spiffs_to_lfs() == VFS_OK) {
+        // before any format wipes them
+        int32_t merr = vfs_migrate_spiffs_to_lfs();
+        if (merr == VFS_OK) {
+            mounted = true;
+            return VFS_OK;
+        }
+        if (merr == VFS_ERR_ABORT) {
+            // staging or restore failed before the switch committed: the region
+            // still holds SPIFFS, so keep booting on it (all legacy files stay
+            // visible) and let the next boot retry the carry-over
+            vfs_migrate_set_pending(true);
+            if (vfs_driver_spiffs.mount() == VFS_OK) {
+                NRF_LOG_WARNING("migration deferred: booting on SPIFFS, will retry");
+                return VFS_OK;
+            }
+            NRF_LOG_ERROR("migration deferred but SPIFFS unusable, formatting as new");
+        } else if (merr == VFS_ERR_FAIL && vfs_lfs_mounted()) {
+            // late failure after the format: LFS is mounted with partial data,
+            // the legacy region is gone either way, keep what was restored
+            NRF_LOG_ERROR("migration: partially restored, keeping LFS");
             mounted = true;
             return VFS_OK;
         }
@@ -168,6 +188,7 @@ ret_code_t lfs_storage_stat(uint32_t *p_total_space, uint32_t *p_free_space) {
 
 int32_t vfs_lfs_umount() {
     if (lfs_unmount(&lfs) == LFS_ERR_OK) {
+        mounted = false;
         return VFS_OK;
     }
     return VFS_ERR_FAIL;

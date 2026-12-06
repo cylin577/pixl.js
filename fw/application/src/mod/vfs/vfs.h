@@ -27,6 +27,7 @@ enum vfs_error_t {
     VFS_ERR_MAXNM = -5,
     VFS_ERR_NODEV = -6,
     VFS_ERR_CRPT = -7,
+    VFS_ERR_ABORT = -8,
     VFS_ERR_NOOBJ = -90,
     VFS_ERR_NOSPC = -91,
     VFS_ERR_UNSUPT = -99

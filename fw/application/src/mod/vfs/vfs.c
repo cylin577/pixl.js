@@ -8,7 +8,7 @@ typedef struct {
     const vfs_driver_t *p_driver;
 } vfs_drive_item_t;
 
-static const vfs_drive_item_t vfs_drive_items[VFS_DRIVE_MAX] = {
+static vfs_drive_item_t vfs_drive_items[VFS_DRIVE_MAX] = {
     [VFS_DRIVE_INT] =
         {
             .enabled = false,
@@ -16,6 +16,13 @@ static const vfs_drive_item_t vfs_drive_items[VFS_DRIVE_MAX] = {
         },
     [VFS_DRIVE_EXT] = VFS_DRIVER
 };
+
+// Set while a SPIFFS -> LFS migration is deferred: this boot keeps serving the
+// legacy SPIFFS so the user data stays visible; the carry-over retries on the
+// next boot, when lfs_mount fails on the (still unformatted) region again.
+void vfs_migrate_set_pending(bool pending) {
+    vfs_drive_items[VFS_DRIVE_EXT].p_driver = pending ? &vfs_driver_spiffs : &vfs_driver_lfs;
+}
 
 
 bool vfs_drive_enabled(vfs_drive_t drive) { return vfs_drive_items[drive].enabled; }
