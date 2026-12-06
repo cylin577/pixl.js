@@ -6,9 +6,10 @@ GROUP(-lgcc -lc -lnosys)
 MEMORY
 {
   FLASH (rx) : ORIGIN = 0x77000, LENGTH = 0x7000
-  /* s140 ends its reserved RAM at 0x20001E80 (was 0x20005968 for s112);
-   * keep the window ending at the top of the 64 kB RAM. */
-  RAM (rwx) :  ORIGIN = 0x20001E80, LENGTH = 0xE180
+  /* s132 ends its reserved RAM at 0x20001668 (min 5.6 kB; s112 ended at
+   * 0x20005968, s140 at 0x20001E80); keep the window ending at the top of
+   * the 64 kB RAM. */
+  RAM (rwx) :  ORIGIN = 0x20001668, LENGTH = 0xE998
   uicr_bootloader_start_address (r) : ORIGIN = 0x10001014, LENGTH = 0x4
   bootloader_settings_page (r) : ORIGIN = 0x0007F000, LENGTH = 0x1000
   uicr_mbr_params_page (r) : ORIGIN = 0x10001018, LENGTH = 0x4

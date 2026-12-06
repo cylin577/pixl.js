@@ -36,7 +36,7 @@ endif
 APP_VERSION_NUM := $(if $(GITHUB_RUN_NUMBER),$(GITHUB_RUN_NUMBER),1)
 RELEASE ?= 1
 BOARD ?= OLED
-# s140 (central + peripheral) leaves ~42 kB less flash than s112; ship the lite app set by default.
+# s132 (central + peripheral) leaves ~42 kB less flash than s112; ship the lite app set by default.
 LITE ?= 1
 LANG ?= EN
 I18N_LANGS ?=
@@ -444,7 +444,7 @@ INC_FOLDERS += \
   $(SDK_ROOT)/components/ble/ble_services/ble_ancs_c \
   $(SDK_ROOT)/components/ble/ble_services/ble_ias_c \
   $(SDK_ROOT)/components/libraries/pwm \
-  $(SDK_ROOT)/components/softdevice/s140/headers/nrf52 \
+  $(SDK_ROOT)/components/softdevice/s132/headers/nrf52 \
   $(SDK_ROOT)/components/libraries/usbd/class/cdc/acm \
   $(SDK_ROOT)/components/libraries/usbd/class/hid/generic \
   $(SDK_ROOT)/components/libraries/usbd/class/msc \
@@ -482,7 +482,7 @@ INC_FOLDERS += \
   $(SDK_ROOT)/components/ble/ble_services/ble_bas \
   $(SDK_ROOT)/components/libraries/mpu \
   $(SDK_ROOT)/components/libraries/experimental_section_vars \
-  $(SDK_ROOT)/components/softdevice/s140/headers \
+  $(SDK_ROOT)/components/softdevice/s132/headers \
   $(SDK_ROOT)/components/ble/ble_services/ble_ans_c \
   $(SDK_ROOT)/components/libraries/slip \
   $(SDK_ROOT)/components/libraries/delay \
@@ -654,7 +654,7 @@ LIB_FILES += \
 ifneq ($(RELEASE), 1)
 OPT = -O2 -g3
 else
-# s140 leaves ~42 kB less flash than s112; keep unwind tables out, use -Oz and
+# s132 leaves ~42 kB less flash than s112; keep unwind tables out, use -Oz and
 # rely on the log-off + -flto CFLAGS below so default-flags builds (CI) fit.
 OPT = -Oz -ffunction-sections -fdata-sections -fno-unwind-tables -fno-asynchronous-unwind-tables
 endif
@@ -673,7 +673,7 @@ CFLAGS += -DNRF52
 CFLAGS += -DNRF52832
 CFLAGS += -DNRF52_PAN_74
 CFLAGS += -DNRF_SD_BLE_API_VERSION=7
-CFLAGS += -DS140
+CFLAGS += -DS132
 CFLAGS += -DSOFTDEVICE_PRESENT
 CFLAGS += -DLV_LVGL_H_INCLUDE_SIMPLE 
 CFLAGS += -DBOARD_$(BOARD)
@@ -687,7 +687,7 @@ CFLAGS += -DEBUG_NRF
 else
 CFLAGS += -DNDEBUG
 CFLAGS += -DU8G2_USE_LARGE_FONTS
-# Recover ~24 kB for the s140 link. app_error.h is pulled in explicitly because
+# Recover ~24 kB for the s132 link. app_error.h is pulled in explicitly because
 # the ChameleonUltra submodule relied on nrf_log.h to include it transitively.
 CFLAGS += -DNRF_LOG_ENABLED=0 -include app_error.h -flto
 endif
@@ -719,7 +719,7 @@ ASMFLAGS += -DNRF52
 ASMFLAGS += -DNRF52832
 ASMFLAGS += -DNRF52_PAN_74
 ASMFLAGS += -DNRF_SD_BLE_API_VERSION=7
-ASMFLAGS += -DS140
+ASMFLAGS += -DS132
 ASMFLAGS += -DSOFTDEVICE_PRESENT
 ASMFLAGS += -DM_USE_THREAD_BACKEND=0
 
@@ -733,7 +733,7 @@ LDFLAGS += -Wl,--gc-sections
 # use newlib in nano version
 LDFLAGS += --specs=nano.specs
 # float printf is only reachable from NRF_LOG backends, which are compiled out
-# in release builds; pulling it in costs ~10 kB of the s140 flash window.
+# in release builds; pulling it in costs ~10 kB of the s132 flash window.
 ifneq ($(RELEASE), 1)
 LDFLAGS += -u _printf_float
 endif
@@ -780,8 +780,8 @@ flash: default
 
 # Flash softdevice
 flash_softdevice:
-	@echo Flashing: s140_nrf52_7.2.0_softdevice.hex
-	nrfjprog -f nrf52 --program $(SDK_ROOT)/components/softdevice/s140/hex/s140_nrf52_7.2.0_softdevice.hex --sectorerase --log
+	@echo Flashing: s132_nrf52_7.2.0_softdevice.hex
+	nrfjprog -f nrf52 --program $(SDK_ROOT)/components/softdevice/s132/hex/s132_nrf52_7.2.0_softdevice.hex --sectorerase --log
 	nrfjprog -f nrf52 --reset --log
 
 erase:
@@ -801,32 +801,32 @@ settingsgen:
 
 ota:
 ifeq ($(LITE),1)
-	nrfutil pkg generate --application $(OUTPUT_DIRECTORY)/pixljs.hex --application-version $(APP_VERSION_NUM) --hw-version 52 --sd-req 0x0100 --key-file $(DFU_PRIVATE_KEY) $(OUTPUT_DIRECTORY)/pixljs_ota_$(APP_VERSION)-$(BOARD)-Lite-$(LANG).zip
+	nrfutil pkg generate --application $(OUTPUT_DIRECTORY)/pixljs.hex --application-version $(APP_VERSION_NUM) --hw-version 52 --sd-req 0x0101 --key-file $(DFU_PRIVATE_KEY) $(OUTPUT_DIRECTORY)/pixljs_ota_$(APP_VERSION)-$(BOARD)-Lite-$(LANG).zip
 else
-	nrfutil pkg generate --application $(OUTPUT_DIRECTORY)/pixljs.hex --application-version $(APP_VERSION_NUM) --hw-version 52 --sd-req 0x0100 --key-file $(DFU_PRIVATE_KEY) $(OUTPUT_DIRECTORY)/pixljs_ota_$(APP_VERSION)-$(BOARD).zip
+	nrfutil pkg generate --application $(OUTPUT_DIRECTORY)/pixljs.hex --application-version $(APP_VERSION_NUM) --hw-version 52 --sd-req 0x0101 --key-file $(DFU_PRIVATE_KEY) $(OUTPUT_DIRECTORY)/pixljs_ota_$(APP_VERSION)-$(BOARD).zip
 endif
 
-# Combined SoftDevice + bootloader + app DFU package, for a wireless s112->s140
+# Combined SoftDevice + bootloader + app DFU package, for a wireless s112->s132
 # migration on devices that cannot be opened for SWD. Requires a current
 # bootloader build (`make bl`) so $(OUTPUT_DIRECTORY)/bootloader.hex exists.
 # The running (s112) secure DFU bootloader verifies the signature and performs
 # the SD+BL swap itself; no app-side flash writes are involved.
 # --sd-req lists the SD ids of the *currently installed* firmware the package
 # may land on: 0x0103 = s112 7.2.0 (this repo, bc81pixl.js), 0x0126 = the other
-# s112 build bc81 accepts. --sd-id declares the new s140 id (0x0100) so
-# post-migration app-only zips (--sd-req 0x0100) validate.
+# s112 build bc81 accepts. --sd-id declares the new s132 id (0x0101) so
+# post-migration app-only zips (--sd-req 0x0101) validate.
 ota_sd_bl:
 	@test -f $(OUTPUT_DIRECTORY)/bootloader.hex || (echo "bootloader.hex missing; run 'make bl BOARD=$(BOARD)' first" && exit 1)
 	nrfutil pkg generate --application $(OUTPUT_DIRECTORY)/pixljs.hex \
-	  --softdevice $(SDK_ROOT)/components/softdevice/s140/hex/s140_nrf52_7.2.0_softdevice.hex \
+	  --softdevice $(SDK_ROOT)/components/softdevice/s132/hex/s132_nrf52_7.2.0_softdevice.hex \
 	  --bootloader $(OUTPUT_DIRECTORY)/bootloader.hex \
 	  --application-version $(APP_VERSION_NUM) --hw-version 52 --sd-req 0x0103,0x0126 \
-	  --sd-id 0x0100 --bootloader-version 1 \
+	  --sd-id 0x0101 --bootloader-version 1 \
 	  --key-file $(DFU_PRIVATE_KEY) \
 	  $(OUTPUT_DIRECTORY)/pixljs_ota_sd_bl_$(APP_VERSION)-$(BOARD).zip
 
 full: settingsgen
-	mergehex --merge $(OUTPUT_DIRECTORY)/settings.hex $(OUTPUT_DIRECTORY)/bootloader.hex $(SDK_ROOT)/components/softdevice/s140/hex/s140_nrf52_7.2.0_softdevice.hex $(OUTPUT_DIRECTORY)/pixljs.hex --output $(OUTPUT_DIRECTORY)/pixljs_all.hex
+	mergehex --merge $(OUTPUT_DIRECTORY)/settings.hex $(OUTPUT_DIRECTORY)/bootloader.hex $(SDK_ROOT)/components/softdevice/s132/hex/s132_nrf52_7.2.0_softdevice.hex $(OUTPUT_DIRECTORY)/pixljs.hex --output $(OUTPUT_DIRECTORY)/pixljs_all.hex
 
 gen:
 	python3 ../scripts/amiibo_db_gen.py
@@ -846,7 +846,7 @@ flash_ocd: default
 	openocd -f interface/cmsis-dap.cfg -c "transport select swd" -f target/nrf52.cfg -d2 -c init -c "reset init" -c halt -c "program $(OUTPUT_DIRECTORY)/pixljs.hex verify" -c "reset" -c exit
 
 flash_all_ocd: default
-	openocd -f interface/cmsis-dap.cfg -c "transport select swd" -f target/nrf52.cfg -d2 -c init -c "reset init" -c halt -c "nrf51 mass_erase" -c "program $(SDK_ROOT)/components/softdevice/s140/hex/s140_nrf52_7.2.0_softdevice.hex verify" -c "program $(OUTPUT_DIRECTORY)/pixljs.hex verify" -c "reset" -c exit
+	openocd -f interface/cmsis-dap.cfg -c "transport select swd" -f target/nrf52.cfg -d2 -c init -c "reset init" -c halt -c "nrf51 mass_erase" -c "program $(SDK_ROOT)/components/softdevice/s132/hex/s132_nrf52_7.2.0_softdevice.hex verify" -c "program $(OUTPUT_DIRECTORY)/pixljs.hex verify" -c "reset" -c exit
 
 reset_ocd:
 	openocd -f interface/cmsis-dap.cfg -c "transport select swd" -f target/nrf52.cfg -c "init" -c "reset" -c "exit"
