@@ -1,0 +1,126 @@
+--- a/tag_emulation.c
++++ b/tag_emulation.c
+@@ -1,3 +1,4 @@
++#include <stddef.h>
+ #include "crc_utils.h"
+ #include "nfc_14a.h"
+ #include "rfid_port.h"
+@@ -33,6 +34,9 @@
+
+ // Is the logo in the analog card?
+ bool g_is_tag_emulating = false;
++// A short write or failed close may have changed the stored bytes even if RAM
++// is later restored to its former CRC. Only a complete write clears this flag.
++static bool card_write_unconfirmed;
+
+ static tag_specific_type_t tag_specific_type_old2new_lf_values[][2] = {TAG_SPECIFIC_TYPE_OLD2NEW_LF_VALUES};
+ static tag_specific_type_t tag_specific_type_old2new_hf_values[][2] = {TAG_SPECIFIC_TYPE_OLD2NEW_HF_VALUES};
+@@ -290,42 +294,46 @@
+ /**
+  * Save data according to the type
+  */
+-static void save_data_by_tag_type(uint8_t slot, tag_specific_type_t tag_type) {
++static bool save_data_by_tag_type(uint8_t slot, tag_specific_type_t tag_type) {
+     // Maybe the card slot is not enabled to use the simulation of this type of label, and skip it directly to save this
+     // data
+     if (tag_type == TAG_TYPE_UNDEFINED) {
+-        return;
++        return true;
+     }
+     tag_data_buffer_t *buffer = get_buffer_by_tag_type(tag_type);
+     if (buffer == NULL) {
+         NRF_LOG_ERROR("No buffer valid!");
+-        return;
++        return false;
+     }
+     // The length of the data to be saved by the user should not exceed the size of the global buffer
+-    int data_byte_length = 0;
+     tag_datas_savecb_t fn_savecb = get_data_savecb_from_tag_type(tag_type);
+-    if (fn_savecb == NULL) { // Make sure that there is a real estate process
+-        NRF_LOG_INFO("Tag data saver no impl.");
+-        return;
+-    } else {
+-        data_byte_length = fn_savecb(tag_type, buffer);
+-    }
+-    // Make sure to save data, we can judge whether the data has changed through CRC
++    if (!fn_savecb) return false;
++
++    // The MF1 callback prepares the on-disk SHADOW mode in place.
++    nfc_tag_mf1_configure_t *pending_shadow = NULL;
++    if (fn_savecb == nfc_tag_mf1_data_savecb) {
++        if (!buffer->buffer || buffer->length < offsetof(nfc_tag_mf1_information_t, config) + sizeof(*pending_shadow))
++            return false;
++        nfc_tag_mf1_configure_t *config = &((nfc_tag_mf1_information_t *)buffer->buffer)->config;
++        if (config->mode_block_write == NFC_TAG_MF1_WRITE_SHADOW_REQ) pending_shadow = config;
++    }
++    int data_byte_length = fn_savecb(tag_type, buffer);
+     if (data_byte_length <= 0) {
+-        NRF_LOG_INFO("Tag type %d data no save.", tag_type);
+-        return;
++        if (pending_shadow) pending_shadow->mode_block_write = NFC_TAG_MF1_WRITE_SHADOW_REQ;
++        return data_byte_length == 0 && !pending_shadow && !card_write_unconfirmed;
+     }
+     // Make sure that the data to be stored is not greater than the size of the current buffer area
+     if (data_byte_length > buffer->length) {
+         NRF_LOG_ERROR("Tag data save length overflow.", tag_type);
+-        return;
++        if (pending_shadow) pending_shadow->mode_block_write = NFC_TAG_MF1_WRITE_SHADOW_REQ;
++        return false;
+     }
+     uint16_t crc;
+     calc_14a_crc_lut(buffer->buffer, data_byte_length, (uint8_t *)&crc);
+     // Determine whether the data has changed
+-    if (crc == *buffer->crc) {
++    if (!card_write_unconfirmed && !pending_shadow && crc == *buffer->crc) {
+         NRF_LOG_INFO("Tag slot data no change, length = %d", data_byte_length);
+-        return;
++        return true;
+     }
+     tag_sense_type_t sense_type = get_sense_type_from_tag_type(tag_type);
+     // Get the special card slot FDS record information
+@@ -334,13 +342,16 @@
+     // Call the blocked FDS to write the function, and write the data of the specified field type of the card slot into
+     // the Flash
+     bool ret = fds_write_sync(map_info.id, map_info.key, data_byte_length, buffer->buffer);
+-    if (ret) {
+-        NRF_LOG_INFO("Save tag slot data success.");
+-    } else {
++    if (!ret) {
++        card_write_unconfirmed = true;
++        if (pending_shadow) pending_shadow->mode_block_write = NFC_TAG_MF1_WRITE_SHADOW_REQ;
+         NRF_LOG_ERROR("Save tag slot data error.");
+-    }
+-    // After the preservation is completed, the CRC of the BUFFER in the corresponding memory
++        return false;
++    }
+     *buffer->crc = crc;
++    card_write_unconfirmed = false;
++    NRF_LOG_INFO("Save tag slot data success.");
++    return true;
+ }
+
+ /**
+@@ -606,6 +617,10 @@
+  *Initialized label simulation
+  */
+ void tag_emulation_init(void) {
++    if (card_write_unconfirmed) {
++        uint8_t current = tag_emulation_get_slot();
++        if (!save_data_by_tag_type(current, slotConfig.slots[current].tag_hf)) return;
++    }
+     tag_emulation_load_config(); // Configuration of loading the card slot of the simulation card
+     tag_emulation_load_data();   // Load the data of the emulated card
+ }
+@@ -639,7 +654,11 @@
+         // Turn off the analog card to avoid triggering the simulation when switching the card slot
+         tag_emulation_sense_end();
+     }
+-    tag_emulation_save_data();     // Save the data of the current card, if there is a change, if there is a change
++    uint8_t current = tag_emulation_get_slot();
++    if (!save_data_by_tag_type(current, slotConfig.slots[current].tag_hf)) {
++        if (sense_disable) tag_emulation_sense_run();
++        return;
++    }
+     g_is_tag_emulating = false;    // Reset the logo position
+     tag_emulation_set_slot(index); // Update the index of the activated card slot
+     tag_emulation_load_data();     // Then reload the data of the card slot

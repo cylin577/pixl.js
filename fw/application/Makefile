@@ -391,7 +391,7 @@ SRC_FILES += \
   $(CHAMELEON_ROOT)/application/src/rfid/mf1_crapto1.c \
   $(CHAMELEON_ROOT)/application/src/rfid/mf1_crypto1.c \
   $(CHAMELEON_ROOT)/application/src/rfid/parity.c \
-  $(CHAMELEON_ROOT)/application/src/rfid/nfctag/tag_emulation.c \
+  $(PROJ_DIR)/app/chameleon/port/card_emulation.c \
   $(CHAMELEON_ROOT)/application/src/rfid/nfctag/tag_persistence.c \
   $(COMP_DIR)/littlefs/lfs.c \
   $(COMP_DIR)/littlefs/lfs_util.c \
@@ -641,6 +641,7 @@ INC_FOLDERS += \
   $(SDK_ROOT)/components/libraries/bsp \
   $(CHAMELEON_ROOT)/application/src/rfid \
   $(CHAMELEON_ROOT)/application/src/rfid/nfctag \
+  $(OUTPUT_DIRECTORY) \
   $(CHAMELEON_ROOT)/application/src/rfid/nfctag/hf \
   $(CHAMELEON_ROOT)/application/src/utils \
   $(CHAMELEON_ROOT)/application/src \
@@ -768,6 +769,13 @@ TEMPLATE_PATH := $(SDK_ROOT)/components/toolchain/gcc
 include $(TEMPLATE_PATH)/Makefile.common
 
 $(foreach target, $(TARGETS), $(call define_target, $(target)))
+
+# Build the reviewed persistence fix without changing the pinned submodule checkout.
+CARD_SAVE_SOURCE := $(CHAMELEON_ROOT)/application/src/rfid/nfctag/tag_emulation.c
+CARD_SAVE_PATCH := $(PROJ_DIR)/app/chameleon/port/card-save-retry.patch
+$(OUTPUT_DIRECTORY)/pixljs/card_emulation.c.o: $(OUTPUT_DIRECTORY)/card_emulation.inc
+$(OUTPUT_DIRECTORY)/card_emulation.inc: $(CARD_SAVE_SOURCE) $(CARD_SAVE_PATCH) ../scripts/prepare_card_source.py
+	python3 ../scripts/prepare_card_source.py "$(CARD_SAVE_SOURCE)" "$(CARD_SAVE_PATCH)" "$@"
 
 .PHONY: flash flash_softdevice erase
 .PHONY: size_report size_report_files

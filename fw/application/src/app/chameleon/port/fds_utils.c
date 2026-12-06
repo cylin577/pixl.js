@@ -45,7 +45,7 @@ bool fds_write_sync(uint16_t id, uint16_t key, uint16_t data_length_words, void 
 
     int32_t bytes_written = vfs_get_default_driver()->write_file_data(path, buffer, data_length_words);
     NRF_LOG_INFO("fds_write_sync: id=%X, key=%d, bytes_written=%d", id, key, bytes_written);
-    return bytes_written > 0;
+    return bytes_written > 0 && bytes_written == data_length_words;
 }
 
 bool fds_is_exists(uint16_t id, uint16_t key) {

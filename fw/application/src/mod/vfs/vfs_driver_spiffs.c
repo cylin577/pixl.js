@@ -496,7 +496,8 @@ int32_t vfs_spiffs_write_file_data(const char *file, void *buff, size_t buff_siz
     if (buff != NULL && buff_size > 0) {
         res = SPIFFS_write(&fs, fd, buff, buff_size);
     }
-    SPIFFS_close(&fs, fd);
+    int closed = SPIFFS_close(&fs, fd);
+    if (res >= 0 && closed < 0) return vfs_spiffs_map_error_code(closed);
     if (res > 0) {
         return res;
     } else {
