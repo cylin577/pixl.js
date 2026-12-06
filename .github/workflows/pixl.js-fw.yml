@@ -36,7 +36,7 @@ jobs:
       run: chown root:root .
     - name: build firmware
       run: cd fw && make all RELEASE=1 BOARD=${{matrix.board}} LITE=${{matrix.lite && 1 || 0}} LANG=${{matrix.lang || 'EN'}}
-    - name: build s112 to s140 migration package (best effort)
+    - name: build s112 to s132 migration package (best effort)
       run: make -C fw/application ota_sd_bl RELEASE=1 BOARD=${{matrix.board}} APP_VERSION=$GITHUB_RUN_NUMBER
       continue-on-error: true
     - name: generate size report
@@ -144,11 +144,11 @@ jobs:
           ## Install
           - OTA: flash the package for your board (and language, for Lite) in DFU mode via nRF Connect or the web tool. iOS users: iNFC or MTools BLE.
           - First boot after the update runs the storage migration once — let it finish.
-          - Since 2.27.13 the firmware runs the s140 SoftDevice. OTA zips built by this workflow require s140 on the device. To move an older s112 device over BLE, use the `pixljs_ota_sd_bl_*.zip` migration package from the same archive (best effort; build it yourself with `make -C fw/application ota_sd_bl` if absent), or flash `pixljs_all.hex` over SWD.
+          - Since 2.27.13 the firmware runs the s132 SoftDevice. OTA zips built by this workflow require s132 on the device. To move an older s112 device over BLE, use the `pixljs_ota_sd_bl_*.zip` migration package from the same archive (best effort; build it yourself with `make -C fw/application ota_sd_bl` if absent), or flash `pixljs_all.hex` over SWD.
 
           ## Files
           - `${{ github.ref_name }}_LCD_Lite_EN.zip`, `${{ github.ref_name }}_LCD_Lite_CN.zip`, `${{ github.ref_name }}_OLED_Lite_EN.zip`, `${{ github.ref_name }}_OLED_Lite_CN.zip` — Lite builds
-          - Since 2.27.13 the firmware runs the s140 SoftDevice, which leaves ~42 kB less flash. The full (LITE=0) app set no longer fits and releases ship the Lite set only (the LegLamiibo, video player and game apps are excluded); `LITE=1` is the make default.
+          - Since 2.27.13 the firmware runs the s132 SoftDevice, which leaves ~42 kB less flash. The full (LITE=0) app set no longer fits and releases ship the Lite set only (the LegLamiibo, video player and game apps are excluded); `LITE=1` is the make default.
 
           ## ChameleonUltra app
           - New app to control a ChameleonUltra over BLE: read an HF or LF card through the CU reader into Pixl storage or a CU slot, push a 540 byte `.bin` to a CU slot, change the CU animation style and sleep timeout. The Amiibo database detail menu has a "Push to CU" entry.
