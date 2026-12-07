@@ -34,7 +34,7 @@ Requires nRF52 SDK via env var `NRF52_SDK_ROOT` (Makefile: `SDK_ROOT := $(NRF52_
 **Native arm64 builds work on this host — no Docker/qemu.** Use locally; CI stays canonical for public releases. From `fw/`:
 
 ```bash
-SDK=/tmp/opencode/sdk/nRF5_SDK_17.1.0_ddde560
+SDK=/home/user/pixl/toolchain/nRF5_SDK_17.1.0_ddde560
 V=<release tag, e.g. v2.27.12>   # pass explicitly (HEAD is not an exact tag; default → main_<sha>)
 OPT='-Os -ffunction-sections -fdata-sections -fno-unwind-tables -fno-asynchronous-unwind-tables'
 LDFLAGS="$OPT -mthumb -mabi=aapcs -L$SDK/modules/nrfx/mdk -T../ld/application.ld -mcpu=cortex-m4 -mfloat-abi=hard -mfpu=fpv4-sp-d16 -Wl,--gc-sections --specs=nano.specs"
@@ -55,11 +55,11 @@ done
 
 Outputs: `_build/pixljs_all.hex`, `_build/pixljs_ota_$V-OLED.zip`, same under `_build_lcd` for LCD.
 
-Native env prerequisites (all in `/tmp/opencode`): SDK extracted at path above (`components/toolchain/gcc/Makefile.posix` → `/usr/bin/`, native arm64 GCC 13.2.1; `GNU_VERSION ?= 9.3.1` is just a label); micro-ecc object from GCC 9 at `/tmp/opencode/toolchain9/bin` with `uECC_OPTIMIZATION_LEVEL=0` (bootloader fits FLASH; GCC 9 can't build firmware itself — C99 label bug in `ntag_emu_v2.c`); `/tmp/opencode/bin/nrfutil` (pc-nrfutil 6.1.7 — system nrfutil v8 lacks `pkg`/`settings`) and `/tmp/opencode/bin/mergehex` on PATH; `fw/bootloader/priv.pem` present. Zips contain `manifest.json`, `.bin`, signed `.dat`.
+Native env prerequisites — live in `/home/user/pixl/toolchain/` (persistent; the old `/tmp/opencode` location was lost to a reboot, do not put toolchain back in `/tmp`): SDK extracted at the path above (`components/toolchain/gcc/Makefile.posix` → `/usr/bin/`, native arm64 GCC 13.2.1; `GNU_VERSION ?= 9.3.1` is just a label); micro-ecc object: previously built by a GCC 9 toolchain (now lost) with `uECC_OPTIMIZATION_LEVEL=0` because the bootloader only fits FLASH that way — on the next build, first try system GCC 13 + `uECC_OPTIMIZATION_LEVEL=0` and only fetch GCC 9 (`gcc-arm-none-eabi 9-2020-q2`) if the bootloader overflows (GCC 9 can't build the firmware itself — C99 label bug in `ntag_emu_v2.c`); `/home/user/pixl/toolchain/bin/nrfutil6` = pc-nrfutil 6.1.7 venv (system nrfutil is v8, lacks `pkg`; PyPI has no 6.1.7 — install via `pip install --ignore-requires-python --no-deps git+https://github.com/NordicSemiconductor/pc-nrfutil@v6.1.7` plus `click cryptography pyserial pyyaml protobuf==3.20.3 ecdsa intelhex crcmod tqdm pyspinel piccata pc-ble-driver-py==0.11.4`, and the wrapper script must export `PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION=python` because python 3.12 + old pb2 need the pure-python decoder); `/home/user/pixl/toolchain/bin/mergehex` = intelhex-based shim replacing Nordic mergehex (`-m a.hex [b.hex ...] -o out.hex`, overlap-checked); `fw/bootloader/priv.pem` present. Zips contain `manifest.json`, `.bin`, signed `.dat`.
 
 - `PASS_LINKER_INPUT_VIA_FILE=0` mandatory with `-j5` (SDK `dump.mk` writes make banners into linker input); `-fno-unwind-tables` + dropping `-u _printf_float` needed to fit FLASH — local artifacts valid but not byte-identical to CI (no float formatting in NRF_LOG).
 - Stale root-owned `.d` files from Docker era break builds: `sudo rm -rf fw/_build fw/_build_lcd` (`make clean` alone insufficient).
-- If `/tmp/opencode` is wiped: re-extract SDK from `/home/user/pixl/nrf5_sdk_17.1.0_ddde560.zip`, rebuild micro-ecc object, recreate the two shims.
+- Toolchain now survives reboots (persistent `/home/user/pixl/toolchain/`); only the micro-ecc object needs rebuilding after an SDK refresh (see prerequisites above — try GCC 13 first). The old `/tmp/opencode` copy is gone; anything still pointing there is stale.
 
 CI (canonical public-release path):
 
