@@ -87,6 +87,8 @@ cd fw && make all BOARD=OLED RELEASE=1    # or BOARD=LCD
 
 - `fw/bootloader/` — secure DFU bootloader. `make privgen` generates `priv.pem` (keep safe — OTA packages are signed with it); `make settingsgen` after building app+bl.
 - OTA package via nrfutil: `--hw-version 52`, `--sd-req 0x0103` (softdevice s112), `--application-version` must increment each release (see `fw/bootloader/readme.md`).
+- Local flashable packs for the user's OLED units (currently bluecyber's App88, S112 7.2.0) live in `/home/user/pixl/dfu-ota/` with a README flash order; served to the phone via `miniserve /home/user/pixl/dfu-ota`.
+- SD+BL migration packages (`ota_sd_bl`) built by CI ship `--bootloader-version 1`, which fails the device-side version check — the init packet `fw_version` must be strictly greater than the installed counter (App88-era units: 88). `/home/user/pixl/flash-test/resign.py <zip> <fw_version> <out.zip>` patches `fw_version` inside the init packet and re-signs with `priv.pem` (protobuf edited in place, ECDSA r||s signature over the command message).
 - DFU update flow: hold button while installing battery → BLE device "pixl dfu" → nrf Connect → DFU tab → transfer zip. Unstable battery voltage causes mysterious interrupts.
 
 ## Codegen (do not hand-edit generated data)
